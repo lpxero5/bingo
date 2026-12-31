@@ -85,13 +85,15 @@ body.mesa{overflow-x:hidden}
 @media(orientation:landscape){#ticket>*{height:min(18vw,21vh)}}
 html:fullscreen{background:#14704f}
 html:fullscreen #player{min-height:100vh;justify-content:center}
+.lite #board span.y,.lite #board span.now{box-shadow:none}
+.lite #board span.now:before{box-shadow:0 0 0 4px #fff}
 </style></head><body>
 <div id="host" hidden>
  <div id="stage"><div id="drumwrap"><canvas id="drum" width="500" height="500"></canvas><div id="ball" aria-live="polite"><div class="b"><div class="n"></div></div></div></div><div id="last"></div><div class="mut" id="count"></div><div class="mut" id="neth"></div></div>
  <div id="board"></div>
  <div id="bar"><button id="play" class="gold"></button><button id="bqr">QR cartones</button><button id="bchk">Comprobar</button><button id="bset" aria-expanded="false" aria-controls="panel"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor"/><circle cx="15" cy="17" r="3" fill="currentColor"/></svg> Ajustes</button>
  <div id="panel" hidden><label>Ritmo<select id="speed"><option value="6">Automático, cada 6 s</option><option value="9">Automático, cada 9 s</option><option value="14">Automático, cada 14 s</option><option value="0">Bola a bola</option></select></label>
- <button id="bsnd"></button><button id="bvoz"></button><button id="btest">Probar sonido</button><button id="bfs">Pantalla completa</button><button id="bnew">Nueva partida</button></div></div>
+ <button id="bsnd"></button><button id="blite"></button><button id="bvoz"></button><button id="btest">Probar sonido</button><button id="bfs">Pantalla completa</button><button id="bnew">Nueva partida</button></div></div>
 </div>
 <div id="mqr" class="modal" hidden><div class="box"><h2>Escanea y coge tu cartón</h2><div id="qr"></div><div class="mut" id="url"></div><button data-close>Cerrar</button><button id="mine">Quiero un cartón en este móvil</button></div></div>
 <div id="mchk" class="modal" hidden><div class="box"><h2>Comprobar cartón</h2><input id="chk" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="Código de 5 letras" aria-label="Código del cartón"><div id="res" role="status"></div><button data-close>Cerrar</button></div></div>
@@ -2386,7 +2388,7 @@ const CX = 228, CY = 226, R = 186, BR = 22;
 let balls = [], spinEnd = 0, ang = 0, vel = 0, running = false, base = null, sprites = {}, gold, goldDim;
 const ballCount = () => {
   const left = 90 - drawn.length;
-  return left > 60 ? 26 : left > 30 ? 14 : left > 0 ? 5 : 0;
+  return left > 60 ? lite ? 16 : 26 : left > 30 ? lite ? 9 : 14 : left > 0 ? lite ? 4 : 5 : 0;
 };
 function setBalls() {
   const n = ballCount();
@@ -2433,24 +2435,56 @@ function line(g, pts, w, col) {
   pts.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1]));
   g.stroke();
 }
-function drawStand() {
-  base = document.createElement("canvas");
-  base.width = base.height = 500;
-  const g = base.getContext("2d");
-  gold = metal(g);
+const isTV = /web0s|smart-?tv|netcast|tizen|hbbtv/i.test(navigator.userAgent);
+let lite = get("bingo-ligero", isTV), cage = null;
+const FR = 6, STEP = Math.PI / 7;
+function buildCage() {
+  const S = lite ? 360 : 500, make = () => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = S;
+    const g = cv.getContext("2d");
+    g.scale(S / 500, S / 500);
+    return [cv, g];
+  };
+  const main = $("drum");
+  main.width = main.height = S;
+  const [, bg] = make();
+  gold = metal(bg);
   goldDim = "#8c6a1c";
-  line(g, [[CX - R - 8, CY], [CX - R - 18, 478]], 11, gold);
-  line(g, [[CX + R + 8, CY], [CX + R + 18, 478]], 11, gold);
-  line(g, [[CX - R - 34, 482], [CX + R + 34, 482]], 14, gold);
-  line(g, [[CX - 24, CY + R - 6], [CX - 24, 472]], 6, gold);
-  line(g, [[CX + 24, CY + R - 6], [CX + 24, 472]], 6, gold);
-  line(g, [[CX - 30, 474], [CX + 30, 474]], 8, gold);
+  cage = { S, back: [], front: [] };
+  for (let k = 0; k < FR; k++) {
+    const a = k / FR * STEP;
+    const [bc, b] = make();
+    wires(b, a, false);
+    cage.back.push(bc);
+    const [fc, g] = make();
+    wires(g, a, true);
+    line(g, [[CX, CY - R], [CX, CY + R]], 4, gold);
+    g.strokeStyle = gold;
+    g.lineWidth = 9;
+    g.beginPath();
+    g.arc(CX, CY, R, 0, 7);
+    g.stroke();
+    line(g, [[CX - R - 8, CY], [CX - R - 18, 478]], 11, gold);
+    line(g, [[CX + R + 8, CY], [CX + R + 18, 478]], 11, gold);
+    line(g, [[CX - R - 34, 482], [CX + R + 34, 482]], 14, gold);
+    line(g, [[CX - 24, CY + R - 6], [CX - 24, 472]], 6, gold);
+    line(g, [[CX + 24, CY + R - 6], [CX + 24, 472]], 6, gold);
+    line(g, [[CX - 30, 474], [CX + 30, 474]], 8, gold);
+    g.fillStyle = gold;
+    for (const x of [CX - R - 6, CX + R + 6]) {
+      g.beginPath();
+      g.arc(x, CY, 13, 0, 7);
+      g.fill();
+    }
+    cage.front.push(fc);
+  }
 }
-function wires(c, front) {
+function wires(c, a, front) {
   c.lineWidth = front ? 4.5 : 3;
   c.strokeStyle = front ? gold : goldDim;
   for (let i = 0; i < 14; i++) {
-    const f = ang + i * Math.PI / 7, z = Math.sin(f);
+    const f = a + i * STEP, z = Math.sin(f);
     if (z >= 0 !== front) continue;
     const h = Math.cos(f);
     c.beginPath();
@@ -2459,31 +2493,19 @@ function wires(c, front) {
   }
 }
 function render() {
-  const c = $("drum").getContext("2d");
-  if (!base) drawStand();
-  c.clearRect(0, 0, 500, 500);
-  wires(c, false);
+  if (!cage) buildCage();
+  const c = $("drum").getContext("2d"), S = cage.S, k = S / 500, fr = Math.floor(ang % STEP / STEP * FR) % FR;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, S, S);
+  c.drawImage(cage.back[fr], 0, 0);
+  c.setTransform(k, 0, 0, k, 0, 0);
   for (const b of balls) {
-    c.save();
-    c.translate(b.x, b.y);
-    c.rotate(b.a);
-    c.drawImage(sprite(b.c), -BR, -BR);
-    c.restore();
+    const s = sprite(b.c);
+    c.drawImage(s, b.x - BR, b.y - BR);
   }
-  wires(c, true);
-  line(c, [[CX, CY - R], [CX, CY + R]], 4, gold);
-  c.strokeStyle = gold;
-  c.lineWidth = 9;
-  c.beginPath();
-  c.arc(CX, CY, R, 0, 7);
-  c.stroke();
-  c.drawImage(base, 0, 0);
-  c.fillStyle = gold;
-  for (const x of [CX - R - 6, CX + R + 6]) {
-    c.beginPath();
-    c.arc(x, CY, 13, 0, 7);
-    c.fill();
-  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(cage.front[fr], 0, 0);
+  c.setTransform(k, 0, 0, k, 0, 0);
   const ky = CY + Math.cos(ang * 1.6) * 54, kx = CX + R + 36;
   line(c, [[CX + R + 8, CY], [kx, CY], [kx, ky]], 9, gold);
   line(c, [[kx, ky], [kx + 26, ky]], 20, "#7a3f16");
@@ -2521,7 +2543,6 @@ function physics() {
       if (v > 0) {
         b.vx -= 1.55 * v * nx;
         b.vy -= 1.55 * v * ny;
-        if (v > 5 && spinning) clack(v / 30, 0.55);
       }
       b.vx *= 0.97;
     }
@@ -2540,14 +2561,13 @@ function physics() {
         a.vy -= 0.85 * v * ny;
         b.vx += 0.85 * v * nx;
         b.vy += 0.85 * v * ny;
-        if (v > 3.5 && spinning) clack(v / 18, 1);
       }
     }
   }
   for (const b of balls) if (Math.hypot(b.x - b.px, b.y - b.py) > 0.7) moving = true;
   return moving;
 }
-let still = 0, lastT = 0, acc = 0;
+let still = 0, lastT = 0, acc = 0, frames = 0;
 let woke = 0;
 function wake() {
   still = 0;
@@ -2567,8 +2587,8 @@ function loop(now) {
     n++;
   }
   if (n) {
-    render();
     still = moving ? 0 : still + 1;
+    if (!lite || (frames ^= 1) || !moving) render();
   }
   if (still < 30 && now < Math.max(spinEnd, woke) + 2800) requestAnimationFrame(loop);
   else running = false;
@@ -2587,19 +2607,32 @@ function play(buf, vol, rate) {
   g.connect(ac.destination);
   s.start();
 }
-let tick, lastClack = 0;
-function clack(force, kind) {
-  if (!snd || !ac) return;
-  const now = performance.now();
-  if (now - lastClack < 38) return;
-  lastClack = now;
-  tick = tick || noise(0.045, (t) => (Math.sin(t * 6.283 * 2100) * 0.6 + Math.sin(t * 6.283 * 3350) * 0.3 + (Math.random() - 0.5) * 0.5) * Math.exp(-t * 140));
-  play(tick, Math.min(0.8, 0.15 + force * 0.6), (kind < 1 ? 0.6 : 0.9) + Math.random() * 0.35);
-}
-function lever() {
-  if (!snd || !ac) return;
+let snds = null;
+const clickAt = (t, at, f) => t < at ? 0 : (Math.sin((t - at) * 6.283 * f) * 0.7 + Math.sin((t - at) * 6.283 * f * 1.6) * 0.3) * Math.exp(-(t - at) * 150);
+function prepare() {
+  if (snds || !ac) return;
+  const tick = noise(0.045, (t) => clickAt(t, 0, 2100));
   const clunk = (t, at, f, d) => t < at ? 0 : (Math.sin((t - at) * 6.283 * f) + (Math.random() - 0.5)) * Math.exp(-(t - at) * d);
-  play(noise(0.4, (t) => 0.45 * (clunk(t, 0, 190, 45) + clunk(t, 0.11, 900, 90) * 0.6 + clunk(t, 0.2, 140, 30))), 1);
+  const lever = noise(0.4, (t) => 0.45 * (clunk(t, 0, 190, 45) + clunk(t, 0.11, 900, 90) * 0.6 + clunk(t, 0.2, 140, 30)));
+  const rattle = noise(1.5, () => 0), x = rattle.getChannelData(0), rate = ac.sampleRate;
+  for (let k = 0; k < 46; k++) {
+    const at = Math.pow(Math.random(), 1.25) * 1.42, f = 1500 + Math.random() * 1900, v = (0.2 + Math.random() * 0.45) * (1 - at / 2.2), a = at * rate | 0;
+    for (let i = 0; i < rate * 0.035 && a + i < x.length; i++) x[a + i] += clickAt(i / rate, 0, f) * v;
+  }
+  let ph = 0, last = 0;
+  const DUR = 1.4;
+  const roll = noise(DUR, (t) => {
+    const q = t / DUR, speed = Math.pow(1 - q, 2);
+    ph += (t - last) * speed * 95;
+    last = t;
+    return (Math.random() - 0.5) * 0.55 * (0.3 + 0.7 * Math.abs(Math.sin(ph))) * Math.min(1, speed * 3 + 0.08);
+  });
+  snds = { tick, lever, rattle, roll };
+}
+function fx(name, vol) {
+  if (!snd || !ac) return;
+  prepare();
+  play(snds[name], vol);
 }
 function tone(f, t, d, type, vol) {
   const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + t;
@@ -2615,6 +2648,7 @@ function unlock() {
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state !== "running") ac.resume();
+    if (!$("host").hidden) prepare();
   } catch (e) {
   }
 }
@@ -2633,24 +2667,28 @@ function hush() {
     voice = null;
   }
 }
+function load(n, then) {
+  if (!ac || !n) return;
+  if (bufs[n]) return then && then(bufs[n]);
+  const s = atob(VOZ[n - 1]), u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  ac.decodeAudioData(u.buffer, (buf) => {
+    bufs[n] = buf;
+    then && then(buf);
+  }, () => {
+    $("count").textContent = "No se puede reproducir la voz";
+  });
+}
 function say(n) {
   if (!voz || !ac || !n) return;
   hush();
-  const play2 = (buf) => {
+  load(n, (buf) => {
+    if (!voz) return;
     hush();
     voice = ac.createBufferSource();
     voice.buffer = buf;
     voice.connect(ac.destination);
     voice.start();
-  };
-  if (bufs[n]) return play2(bufs[n]);
-  const s = atob(VOZ[n - 1]), u = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-  ac.decodeAudioData(u.buffer, (buf) => {
-    bufs[n] = buf;
-    if (voz) play2(buf);
-  }, () => {
-    $("count").textContent = "No se puede reproducir la voz";
   });
 }
 function paint() {
@@ -2666,6 +2704,8 @@ function paint() {
   $("last").innerHTML = shown.slice(-6, -1).reverse().map((v) => `<b style="--c:${color(v)}">${v}</b>`).join("");
   $("count").textContent = shown.length ? `${shown.length} de 90 bolas` : "Pulsa ▶ para empezar";
   $("play").disabled = drawn.length >= 90 && !auto;
+  $("blite").textContent = lite ? "Modo ligero: sí" : "Modo ligero: no";
+  document.body.classList.toggle("lite", lite);
   $("bsnd").textContent = snd ? "Efectos: sí" : "Efectos: no";
   $("bvoz").textContent = voz ? "Voz: sí" : "Voz: no";
   $("bsnd").setAttribute("aria-pressed", snd);
@@ -2678,10 +2718,12 @@ function draw() {
   drawn.push(left[crypto.getRandomValues(new Uint32Array(1))[0] % left.length]);
   put("bingo-bolas", drawn);
   clearTimeout(voiceT);
-  lever();
+  fx("lever", 1);
+  fx("rattle", 0.8);
   spinEnd = performance.now() + 1500;
   paint();
   wake();
+  load(drawn.at(-1));
   setTimeout(() => reveal(() => {
     busy = false;
     paint();
@@ -2696,15 +2738,7 @@ function reveal(done) {
   ball.className = "on";
   ball.style.setProperty("--c", color(n));
   disc.textContent = n;
-  if (snd && ac) {
-    let ph = 0, last = 0;
-    play(noise(DUR / 1e3, (t) => {
-      const q = t / (DUR / 1e3), speed = Math.pow(1 - q, 2);
-      ph += (t - last) * speed * 95;
-      last = t;
-      return ((Math.random() - 0.5) * 0.35 + Math.sin(t * 6.283 * 120) * 0.25) * (0.35 + 0.65 * Math.abs(Math.sin(ph))) * Math.min(1, speed * 3 + 0.08);
-    }), 0.8);
-  }
+  fx("roll", 0.8);
   let t0 = null;
   function step(now) {
     if (t0 === null) t0 = now;
@@ -2714,7 +2748,7 @@ function reveal(done) {
     ball.style.transform = `translate(${x}px,${y}px) scale(${0.25 + 0.75 * grow})`;
     if (q < 1) return requestAnimationFrame(step);
     disc.style.transform = ball.style.transform = "";
-    clack(0.9, 0.5);
+    fx("tick", 0.7);
     done();
   }
   requestAnimationFrame(step);
@@ -2857,6 +2891,14 @@ $("btest").onclick = () => {
     voz = v;
   }, 700);
   $("count").textContent = "Sonando: campana y voz. Sube el volumen multimedia.";
+};
+$("blite").onclick = () => {
+  lite = !lite;
+  put("bingo-ligero", lite);
+  cage = null;
+  balls = [];
+  paint();
+  setBalls();
 };
 $("bsnd").onclick = () => {
   snd = !snd;
